@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>User-Specific To-Do List with Firebase</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+  <style>
+    body { font-family: Arial; margin: 40px;}
+    #todoInput { width: 180px; }
+    h2 { margin-top: 0;}
+    .done { text-decoration: line-through; color: gray; }
+    li { cursor: pointer; }
+    .remove { color: red; margin-left: 10px; cursor: pointer;}
+    #authSection { margin-bottom: 18px;}
+    #loginArea input { width: 140px; margin-right: 6px; }
+    #loginArea button, #userArea button { margin-right: 6px; }
+    #userArea { margin-bottom: 10px; }
+    #userEmail { font-weight: bold; color: #057; }
+    #todoInput[disabled], #addBtn[disabled] { background: #eaeaea;}
+  </style>
+</head>
+<body>
+  <h2>User-Specific To-Do List</h2>
+  <div id="authSection">
+    <div id="userArea" style="display:none;">
+      Logged in as <span id="userEmail"></span>
+      <button id="logoutBtn">Logout</button>
+    </div>
+    <div id="loginArea">
+      <input id="email" type="email" placeholder="Email">
+      <input id="password" type="password" placeholder="Password">
+      <button id="loginBtn">Login</button>
+      <button id="signupBtn">Signup</button>
+    </div>
+  </div>
+  <input id="todoInput" type="text" placeholder="Add a new task" disabled>
+  <button id="addBtn" disabled>Add</button>
+  <ul id="todoList"></ul>
+
+  <script>
+ const firebaseConfig = {
+  apiKey: "AIzaSyABB4qTd2eUbdPc4em7jutaa6HlKURjUms",
+  authDomain: "to-do-34035.firebaseapp.com",
+  projectId: "to-do-34035",
+  storageBucket: "to-do-34035.firebasestorage.app",
+  messagingSenderId: "1012417428233",
+  appId: "1:1012417428233:web:2e469a394556878e39b1d8",
+  measurementId: "G-D7ZB7HJMSD"
+};
+
+    firebase.initializeApp(firebaseConfig);
+    var db = firebase.database();
+
+    var currentUser = null;
+
+    // AUTH HANDLERS
+    function showUser(user) {
+      $("#userEmail").text(user.email);
+      $("#loginArea").hide();
+      $("#userArea").show();
+      $("#addBtn, #todoInput").prop("disabled", false);
+    }
+
+    function showLogin() {
+      $("#userArea").hide();
+      $("#loginArea").show();
+      $("#addBtn, #todoInput").prop("disabled", true);
+      $("#todoList").empty();
+    }
+
+    // Listen for auth state changes
+    firebase.auth().onAuthStateChanged(function(user) {
+      if (user) {
+        currentUser = user;
+        showUser(user);
+        loadTodos();
+      } else {
+        currentUser = null;
+        showLogin();
+      }
+    });
+
+    $("#loginBtn").click(function() {
+      firebase.auth().signInWithEmailAndPassword(
+          $("#email").val(), $("#password").val())
+        .catch(function(error) { alert(error.message); });
+    });
+
+    $("#signupBtn").click(function() {
+      firebase.auth().createUserWithEmailAndPassword(
+          $("#email").val(), $("#password").val())
+        .catch(function(error) { alert(error.message); });
+    });
+
+    $("#logoutBtn").click(function() {
+      firebase.auth().signOut();
+    });
+
+    // --- TODO LOGIC (user-specific) ---
+    function renderTodo(key, todo) {
+      var li = $("<li>").text(todo.text);
+      if (todo.done) li.addClass("done");
+      li.attr("data-key", key);
+      li.append("<span class='remove'>[x]</span>");
+      $("#todoList").append(li);
+    }
+
+    function loadTodos() {
+      if (!currentUser) return;
+      var userTodosRef = db.ref("todos/" + currentUser.uid);
+      userTodosRef.off(); // Remove earlier listeners to avoid duplicates
+      userTodosRef.on("value", function(snapshot) {
+        $("#todoList").empty();
+        snapshot.forEach(function(child) {
+          renderTodo(child.key, child.val());
+        });
+      });
+    }
+
+    $(document).ready(function() {
+      $("#addBtn").click(function() {
+        if (!currentUser) return;
+        var task = $("#todoInput").val().trim();
+        if (task) {
+          db.ref("todos/" + currentUser.uid).push({ text: task, done: false });
+          $("#todoInput").val("");
+        }
+      });
+
+      $("#todoList").on("click", "li", function(e) {
+        if (!$(e.target).hasClass("remove") && currentUser) {
+          var key = $(this).attr("data-key");
+          var newDone = !$(this).hasClass("done");
+          db.ref("todos/" + currentUser.uid + "/" + key).update({ done: newDone });
+        }
+      });
+
+      $("#todoList").on("click", ".remove", function(e) {
+        if (!currentUser) return;
+        var key = $(this).parent().attr("data-key");
+        db.ref("todos/" + currentUser.uid + "/" + key).remove();
+        e.stopPropagation();
+      });
+
+      $("#todoInput").keypress(function(e){
+        if (e.which == 13) {
+          $("#addBtn").click();
+        }
+      });
+    });
+  </script>
+</body>
+</html>
